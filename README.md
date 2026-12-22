@@ -44,6 +44,9 @@ npm install react-native-play-age-range-declaration react-native-nitro-modules
 
 **Android:** nothing to set up.
 
+> [!IMPORTANT]
+> If your Android build fails in `AmazonTestContentProvider.kt` with "Type argument for reified type parameter", update this library to 3.1.0 or later. Newer Kotlin versions reject code in 3.0.5. You don't need to change your Kotlin version.
+
 ## Check an age
 
 ```tsx
@@ -78,18 +81,18 @@ const showBetting = isOlderThan(result, 18, { whenUnknown: 'block' });
 
 ### When there is no age
 
-| What happened                                                | Default     | With `whenUnknown: 'block'` |
-| ------------------------------------------------------------ | ----------- | --------------------------- |
-| No age law applies to the user                               | Allowed     | Blocked                     |
-| The user said no to Google's prompt                          | Allowed     | Blocked                     |
-| The store call failed                                        | Allowed     | Blocked                     |
-| Apple had no age, and no age law applies (or iOS is too old) | Allowed     | Blocked                     |
-| Apple had no age, and an age law applies                     | **Blocked** | Blocked                     |
-| The user declined Apple's sheet                              | **Blocked** | Blocked                     |
-| The law requires a verified age and there isn't one          | **Blocked** | Blocked                     |
-| A parent withdrew consent (Amazon)                           | **Blocked** | Blocked                     |
+| What happened                                       | Default     | With `whenUnknown: 'block'` |
+| --------------------------------------------------- | ----------- | --------------------------- |
+| No age law applies to the user                      | Allowed     | Blocked                     |
+| The user said no to Google's prompt                 | Allowed     | Blocked                     |
+| The store call failed                               | Allowed     | Blocked                     |
+| Apple had no age (or iOS is too old)                | Allowed     | Blocked                     |
+| Apple had no age, and says an age law applies       | **Blocked** | Blocked                     |
+| The user declined Apple's sheet                     | **Blocked** | Blocked                     |
+| The law requires a verified age and there isn't one | **Blocked** | Blocked                     |
+| A parent withdrew consent (Amazon)                  | **Blocked** | Blocked                     |
 
-The default keeps your app working for people the laws don't cover. Google Play now works worldwide, so a missing age can also mean the user said no. Use `'block'` for anything a minor must never see:
+The default keeps your app working for people the laws don't cover. Google Play now works worldwide, so a missing age can also mean the user said no. Developers have also seen Apple report that no age law applies for people in Texas and Brazil. Use `'block'` for anything a minor must never see:
 
 ```tsx
 await getIsConsideredOlderThan(18, { whenUnknown: 'block' });
@@ -212,6 +215,8 @@ setSamsungMockScenario(4); // 1 to 9
 setGooglePlayMockUser(undefined); // back to the real store
 ```
 
+Mocks also work in release builds, so keep these calls out of the code you ship.
+
 Fake one store at a time. [TESTING_ANDROID.md](TESTING_ANDROID.md) lists every scenario and the manifest entries that Amazon and Samsung need. For Apple, use a real device with a [Sandbox Apple Account](https://developer.apple.com/documentation/storekit/testing-age-assurance-in-sandbox), which has test cases for each age range.
 
 To call the real Google Play API from a build you installed yourself, add your Google account as a license tester in Play Console. Without that, Play answers with error `-9`.
@@ -226,6 +231,7 @@ Google's [policy](https://support.google.com/googleplay/android-developer/answer
 
 ## Upgrading from 3.0.5
 
+- **Builds on newer Kotlin versions**, which rejected code in `AmazonTestContentProvider.kt`.
 - **Self-declared ages no longer count as verified.** 3.0.5 read Google's tiers the wrong way round, so a self-declared 13-year-old could pass a check for 18.
 - **`VERIFICATION_REQUIRED` now blocks.** It used to pass as if no law applied.
 - **`VERIFIED` means 18, not any age.** A verified adult no longer passes a check for 21.

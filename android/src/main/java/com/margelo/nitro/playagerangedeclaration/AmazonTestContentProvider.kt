@@ -55,17 +55,17 @@ class AmazonTestContentProvider : ContentProvider() {
     val cursor = MatrixCursor(COLUMNS)
 
     when (testOption) {
-      1 -> cursor.addRow(arrayOf("SUCCESS", "VERIFIED", 18, null, null, null))
-      2 -> cursor.addRow(arrayOf("SUCCESS", "UNKNOWN", null, null, null, null))
-      3 -> cursor.addRow(arrayOf("SUCCESS", "SUPERVISED", 0, 12, TEST_USER_ID, TEST_APPROVAL_DATE))
-      4 -> cursor.addRow(arrayOf("SUCCESS", "SUPERVISED", 13, 15, TEST_USER_ID, TEST_APPROVAL_DATE))
-      5 -> cursor.addRow(arrayOf("SUCCESS", "SUPERVISED", 16, 17, TEST_USER_ID, TEST_APPROVAL_DATE))
-      6 -> cursor.addRow(arrayOf("SUCCESS", "CONSENT_NOT_GRANTED", null, null, null, null))
-      7 -> cursor.addRow(arrayOf("SUCCESS", "", null, null, null, null))
-      8 -> cursor.addRow(arrayOf("APP_NOT_OWNED", null, null, null, null, null))
-      9 -> cursor.addRow(arrayOf("INTERNAL_TRANSIENT_ERROR", null, null, null, null, null))
-      10 -> cursor.addRow(arrayOf("INTERNAL_ERROR", null, null, null, null, null))
-      11 -> cursor.addRow(arrayOf("FEATURE_NOT_SUPPORTED", null, null, null, null, null))
+      1 -> cursor.addRow(arrayOf<Any?>("SUCCESS", "VERIFIED", 18, null, null, null))
+      2 -> cursor.addRow(arrayOf<Any?>("SUCCESS", "UNKNOWN", null, null, null, null))
+      3 -> cursor.addRow(arrayOf<Any?>("SUCCESS", "SUPERVISED", 0, 12, TEST_USER_ID, TEST_APPROVAL_DATE))
+      4 -> cursor.addRow(arrayOf<Any?>("SUCCESS", "SUPERVISED", 13, 15, TEST_USER_ID, TEST_APPROVAL_DATE))
+      5 -> cursor.addRow(arrayOf<Any?>("SUCCESS", "SUPERVISED", 16, 17, TEST_USER_ID, TEST_APPROVAL_DATE))
+      6 -> cursor.addRow(arrayOf<Any?>("SUCCESS", "CONSENT_NOT_GRANTED", null, null, null, null))
+      7 -> cursor.addRow(arrayOf<Any?>("SUCCESS", "", null, null, null, null))
+      8 -> cursor.addRow(arrayOf<Any?>("APP_NOT_OWNED", null, null, null, null, null))
+      9 -> cursor.addRow(arrayOf<Any?>("INTERNAL_TRANSIENT_ERROR", null, null, null, null, null))
+      10 -> cursor.addRow(arrayOf<Any?>("INTERNAL_ERROR", null, null, null, null, null))
+      11 -> cursor.addRow(arrayOf<Any?>("FEATURE_NOT_SUPPORTED", null, null, null, null, null))
       else -> return null
     }
 
