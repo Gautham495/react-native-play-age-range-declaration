@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 
-// https://developer.amazon.com/docs/app-submission/user-age-verification.html
+// https://developer.amazon.com/docs/app-submission/user-age-information.html
 object AmazonGetUserAgeDataProvider : StoreAgeSignalsProvider {
   private const val TAG = "PlayAgeRangeDeclaration"
   private const val AMAZONSTORE = "com.amazon.venezia"
@@ -61,7 +61,7 @@ object AmazonGetUserAgeDataProvider : StoreAgeSignalsProvider {
     val queryUri = if (mockScenario != null) {
       // Route to the app-local AmazonTestContentProvider (see that class for scenarios).
       // "testOption" is Amazon's own query-parameter name for test scenarios.
-      Uri.parse("content://${context.packageName}.amzn_test_appstore/$PATH_GET_USER_AGE_DATA?testOption=$mockScenario")
+      Uri.parse("content://${context.packageName}.amzn_test_appstore/$PATH_GET_USER_AGE_DATA?testOption=${mockScenario.toInt()}")
     } else {
       Uri.parse(URI)
     }
@@ -83,16 +83,17 @@ object AmazonGetUserAgeDataProvider : StoreAgeSignalsProvider {
           return@use emptyResult(responseStatus = responseStatus)
         }
 
+        // Where no law applies, Amazon sends empty strings instead of nulls.
         val ageLowerIdx = c.getColumnIndexOrThrow(COLUMN_AGE_LOWER)
         val ageUpperIdx = c.getColumnIndexOrThrow(COLUMN_AGE_UPPER)
 
         AmazonGetUserAgeDataResult(
           responseStatus = responseStatus,
           userStatus = mapUserStatus(c.getString(c.getColumnIndexOrThrow(COLUMN_USER_STATUS))),
-          ageLower = if (c.isNull(ageLowerIdx)) null else c.getInt(ageLowerIdx).toDouble(),
-          ageUpper = if (c.isNull(ageUpperIdx)) null else c.getInt(ageUpperIdx).toDouble(),
-          userId = c.getString(c.getColumnIndexOrThrow(COLUMN_USER_ID)),
-          mostRecentApprovalDate = c.getString(c.getColumnIndexOrThrow(COLUMN_MOST_RECENT_APPROVAL_DATE)),
+          ageLower = c.getString(ageLowerIdx)?.toDoubleOrNull(),
+          ageUpper = c.getString(ageUpperIdx)?.toDoubleOrNull(),
+          userId = c.getString(c.getColumnIndexOrThrow(COLUMN_USER_ID))?.ifEmpty { null },
+          mostRecentApprovalDate = c.getString(c.getColumnIndexOrThrow(COLUMN_MOST_RECENT_APPROVAL_DATE))?.ifEmpty { null },
         )
       } catch (e: Exception) {
         Log.e(TAG, "Amazon GetUserAgeData response parsing failed", e)

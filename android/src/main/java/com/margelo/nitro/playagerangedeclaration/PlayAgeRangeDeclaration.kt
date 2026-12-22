@@ -1,6 +1,5 @@
 package com.margelo.nitro.playagerangedeclaration
 
-import android.util.Log
 import com.facebook.proguard.annotations.DoNotStrip
 import com.margelo.nitro.NitroModules
 import com.margelo.nitro.core.Promise
@@ -13,11 +12,9 @@ import com.margelo.nitro.core.Promise
 @DoNotStrip
 class PlayAgeRangeDeclaration : HybridPlayAgeRangeDeclarationSpec() {
   companion object {
-    private const val TAG = "PlayAgeRangeDeclaration"
-
     // Mock state read by the individual providers to route to their
     // app-local test ContentProviders / FakeAgeSignalsManager.
-    @Volatile var googlePlayMockUser: com.google.android.play.agesignals.AgeSignalsResult? = null
+    @Volatile internal var googlePlayMock: GooglePlayAgeSignalsMock? = null
     @Volatile var amazonMockScenario: Double? = null
     @Volatile var samsungMockScenario: Double? = null
 
@@ -45,6 +42,12 @@ class PlayAgeRangeDeclaration : HybridPlayAgeRangeDeclarationSpec() {
     }
   }
 
+  override fun isGooglePlayAgeSharingMandatory(): Promise<Boolean> {
+    return Promise.async {
+      GooglePlayAgeSignalsProvider.isAgeSharingMandatory(appContext)
+    }
+  }
+
   override fun getAmazonUserAgeData(): Promise<AmazonGetUserAgeDataResult> {
     return Promise.async {
       AmazonGetUserAgeDataProvider.getAgeSignals(appContext)
@@ -58,59 +61,7 @@ class PlayAgeRangeDeclaration : HybridPlayAgeRangeDeclarationSpec() {
   }
 
   override fun setGooglePlayMockUser(config: PlayAgeSignalsMockConfig?) {
-    if (config == null) {
-      googlePlayMockUser = null
-      return
-    }
-
-    val builder = com.google.android.play.agesignals.AgeSignalsResult.builder()
-      .setInstallId(config.installId ?: "fake_install_id_12345")
-
-    // Map JS-facing userStatus onto the new 0.0.4 split fields
-    // (ageRangeSource + significantChangeStatus). The provider's mapUserStatus
-    // reads back from these to produce PlayAgeSignalsUserStatus for JS.
-    when (config.userStatus) {
-      PlayAgeSignalsUserStatus.VERIFIED -> {
-        builder.setAgeRangeSource(com.google.android.play.agesignals.model.AgeRangeSource.TIER_A)
-        builder.setSignificantChangeStatus(com.google.android.play.agesignals.model.SignificantChangeStatus.UNSPECIFIED)
-      }
-      PlayAgeSignalsUserStatus.DECLARED -> {
-        builder.setAgeRangeSource(com.google.android.play.agesignals.model.AgeRangeSource.TIER_C)
-        builder.setSignificantChangeStatus(com.google.android.play.agesignals.model.SignificantChangeStatus.UNSPECIFIED)
-      }
-      PlayAgeSignalsUserStatus.SUPERVISED -> {
-        builder.setAgeRangeSource(com.google.android.play.agesignals.model.AgeRangeSource.TIER_B)
-        builder.setSignificantChangeStatus(com.google.android.play.agesignals.model.SignificantChangeStatus.APPROVED)
-      }
-      PlayAgeSignalsUserStatus.SUPERVISED_APPROVAL_PENDING -> {
-        builder.setAgeRangeSource(com.google.android.play.agesignals.model.AgeRangeSource.TIER_B)
-        builder.setSignificantChangeStatus(com.google.android.play.agesignals.model.SignificantChangeStatus.PENDING)
-      }
-      PlayAgeSignalsUserStatus.SUPERVISED_APPROVAL_DENIED -> {
-        builder.setAgeRangeSource(com.google.android.play.agesignals.model.AgeRangeSource.TIER_B)
-        builder.setSignificantChangeStatus(com.google.android.play.agesignals.model.SignificantChangeStatus.DECLINED)
-      }
-      PlayAgeSignalsUserStatus.UNKNOWN, null -> {
-        builder.setAgeRangeSource(com.google.android.play.agesignals.model.AgeRangeSource.UNSPECIFIED)
-        builder.setSignificantChangeStatus(com.google.android.play.agesignals.model.SignificantChangeStatus.UNSPECIFIED)
-      }
-    }
-
-    config.ageLower?.toInt()?.let { builder.setAgeLower(it) }
-    config.ageUpper?.toInt()?.let { builder.setAgeUpper(it) }
-    config.mostRecentApprovalDate?.let {
-      // If PlayAgeSignalsMockConfig.mostRecentApprovalDate is a String (ISO date),
-      // parse it. If it's a Date, pass directly. Adjust based on your spec.
-      // Assuming String for now — parse to Date.
-      runCatching {
-        val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(it)
-        if (parsed != null) builder.setSignificantChangeApprovalDate(parsed)
-      }.onFailure { e ->
-        Log.w(TAG, "Failed to parse mock mostRecentApprovalDate: $it", e)
-      }
-    }
-
-    googlePlayMockUser = builder.build()
+    googlePlayMock = config?.let(::GooglePlayAgeSignalsMock)
   }
 
   override fun setAmazonMockScenario(scenario: Double?) {
@@ -136,6 +87,7 @@ class PlayAgeRangeDeclaration : HybridPlayAgeRangeDeclarationSpec() {
         parentControls = null,
         lowerBound = null,
         upperBound = null,
+        error = null,
       )
     }
   }
@@ -143,5 +95,13 @@ class PlayAgeRangeDeclaration : HybridPlayAgeRangeDeclarationSpec() {
   // Apple's eligibility check is iOS-only; Android is never eligible.
   override fun isEligibleForAgeFeatures(): Promise<Boolean> {
     return Promise.async { false }
+  }
+
+  override fun getRequiredRegulatoryFeatures(): Promise<Array<AppleRegulatoryFeature>> {
+    return Promise.rejected(UnsupportedOperationException("Apple regulatory features are only available on iOS"))
+  }
+
+  override fun showSignificantUpdateAcknowledgment(updateDescription: String): Promise<Unit> {
+    return Promise.rejected(UnsupportedOperationException("Apple's update acknowledgment is only available on iOS"))
   }
 }

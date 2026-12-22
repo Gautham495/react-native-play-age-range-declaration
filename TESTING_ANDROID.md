@@ -6,7 +6,7 @@ While a mock is active, `detectStore()` reports the mocked store, so `getIsConsi
 
 ## Google Play — `setGooglePlayMockUser`
 
-Backed by Google's official [`FakeAgeSignalsManager`](https://developer.android.com/google/play/age-signals/test-age-signals-api). No manifest changes needed.
+Backed by Google's official [`FakeAgeSignalsManager`](https://developer.android.com/google/play/age-signals/test-age-signals-api). No manifest changes needed. A mocked user goes through the same steps as a real one: the access request, then the age check.
 
 ```ts
 import {
@@ -25,14 +25,36 @@ setGooglePlayMockUser({
 setGooglePlayMockUser(undefined); // disable, use the real API
 ```
 
-| `userStatus`                  | Simulates                                              |
-| ----------------------------- | ------------------------------------------------------ |
-| `VERIFIED`                    | 18+ user, age verified by Google                       |
-| `DECLARED`                    | User (or guardian) declared their age                  |
-| `SUPERVISED`                  | Supervised account; parent set the age                 |
-| `SUPERVISED_APPROVAL_PENDING` | Significant change awaiting parent approval            |
-| `SUPERVISED_APPROVAL_DENIED`  | Parent denied one or more significant changes          |
-| `UNKNOWN`                     | Applicable region, but age could not be determined     |
+| `userStatus`                  | Simulates                                          |
+| ----------------------------- | -------------------------------------------------- |
+| `VERIFIED`                    | Age checked by Google (tier D)                     |
+| `DECLARED`                    | User typed in their own age (tier A)               |
+| `SUPERVISED`                  | Supervised account; parent set the age (tier B)    |
+| `SUPERVISED_APPROVAL_PENDING` | Significant change awaiting parent approval        |
+| `SUPERVISED_APPROVAL_DENIED`  | Parent denied one or more significant changes      |
+| `UNKNOWN`                     | Applicable region, but age could not be determined |
+
+Every field is optional. These cover the cases `userStatus` can't express:
+
+```ts
+// The user said no to Google's prompt.
+setGooglePlayMockUser({ accessStatus: PlayAgeSignalsAccessStatus.NOT_SHARED });
+
+// The law requires an age, and the user hasn't verified theirs.
+setGooglePlayMockUser({
+  accessStatus: PlayAgeSignalsAccessStatus.VERIFICATION_REQUIRED,
+  mandatorySharing: true, // isGooglePlayAgeSharingMandatory() resolves to true
+});
+
+// An age estimated from a selfie or a card.
+setGooglePlayMockUser({
+  ageRangeSource: PlayAgeRangeSource.TIER_C,
+  ageLower: 18,
+});
+
+// Any error from Google's list. -3 is NETWORK_ERROR.
+setGooglePlayMockUser({ errorCode: -3 });
+```
 
 ## Amazon Appstore — `setAmazonMockScenario`
 
@@ -80,16 +102,16 @@ setSamsungMockScenario(4); // SUPERVISED (13-15)
 setSamsungMockScenario(undefined); // disable, use the real API
 ```
 
-| Scenario | Simulates                                     |
-| -------- | --------------------------------------------- |
-| 1        | `VERIFIED` (18+)                              |
-| 2        | `UNKNOWN` (indeterminate age)                 |
-| 3        | `SUPERVISED` (0–12)                           |
-| 4        | `SUPERVISED` (13–15)                          |
-| 5        | `SUPERVISED` (16–17)                          |
-| 6        | `SUPERVISED_APPROVAL_PENDING`                 |
-| 7        | `SUPERVISED_APPROVAL_DENIED`                  |
-| 8        | Unsupported-method error (`result_code = 1`)  |
+| Scenario | Simulates                                       |
+| -------- | ----------------------------------------------- |
+| 1        | `VERIFIED` (18+)                                |
+| 2        | `UNKNOWN` (indeterminate age)                   |
+| 3        | `SUPERVISED` (0–12)                             |
+| 4        | `SUPERVISED` (13–15)                            |
+| 5        | `SUPERVISED` (16–17)                            |
+| 6        | `SUPERVISED_APPROVAL_PENDING`                   |
+| 7        | `SUPERVISED_APPROVAL_DENIED`                    |
+| 8        | Unsupported-method error (`result_code = 1`)    |
 | 9        | Device not registered error (`result_code = 1`) |
 
 The test providers are `exported="false"`, so they are only reachable from within your own app. They are safe to ship, though you can also register them only in `src/debug/AndroidManifest.xml` to keep release builds clean.
@@ -100,7 +122,7 @@ The test providers are `exported="false"`, so they are only reachable from withi
 > The real APIs require:
 >
 > - The app installed from the store being tested (installer package detection)
-> - **Google Play**: Play Store installed, Android 15+ (SDK beta)
+> - **Google Play**: an up-to-date Play Store on a phone, foldable or tablet
 > - **Samsung**: Galaxy Store 4.6.03.1+ with a registered Samsung account and ASAA enabled
 > - **Amazon**: app installed from the Amazon Appstore and enabled by Amazon
 

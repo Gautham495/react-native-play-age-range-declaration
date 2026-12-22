@@ -29,9 +29,9 @@ export const AppStoreString: Record<AppStore, string> = {
  * of these (see the normalize* transformers below).
  */
 export enum AgeSignalsUserStatus {
-  /** The store verified the user is 18+ (e.g. government ID, payment card). */
+  /** The store checked the user's age (e.g. government ID, payment card). */
   VERIFIED = 0,
-  /** The user, or their parent/guardian, declared the age. Google Play only. */
+  /** The user typed in their own age; it may be unconfirmed. Google Play only. */
   DECLARED = 1,
   /** Supervised account; a parent set the age. Use ageLower/ageUpper. */
   SUPERVISED = 2,

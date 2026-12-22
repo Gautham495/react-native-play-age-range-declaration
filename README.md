@@ -6,445 +6,199 @@
 
 # react-native-play-age-range-declaration
 
-A **React Native Nitro Module** providing a unified API for **age-appropriate experiences** across platforms — bridging:
+Ask the app store how old your user is. You get an age range such as 13 to 15, never a birthday.
 
-- 🟢 **Google Play Age Signals API** (Android)
-- 🟠 **Amazon Appstore GetUserAgeData API** (Android)
-- 🟣 **Samsung Galaxy Store Age Signals API** (Android)
-- 🔵 **Apple Declared Age Range API** (iOS 26.2+; tested on 27.1)
+One API covers four stores:
 
----
+| Store                | What it uses                                                                                                         | Works on                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Google Play          | [Play Age Signals](https://developer.android.com/google/play/age-signals/overview) 0.0.6 (beta)                      | Android 8+ (API 26)        |
+| Apple App Store      | [Declared Age Range](https://developer.apple.com/documentation/declaredagerange)                                     | iOS 26.2+                  |
+| Amazon Appstore      | [GetUserAgeData](https://developer.amazon.com/docs/app-submission/user-age-information.html)                         | Apps installed from Amazon |
+| Samsung Galaxy Store | [Get Age Signals](https://developer.samsung.com/galaxy-store/galaxy-store-content-provider-api/get-age-signals.html) | Galaxy Store 4.6.03.1+     |
 
-> [!IMPORTANT]
->
-> - Works in both Expo & Bare (Non Expo) React Native projects.
+It is a [Nitro Module](https://nitro.margelo.com) and works in Expo (with a development build) and bare React Native.
 
----
+<table>
+  <tr>
+    <th align="center">iOS</th>
+    <th align="center">Android</th>
+  </tr>
+  <tr>
+    <td align="center">
+      <img alt="Age range request on iOS" src="https://github.com/user-attachments/assets/5ba78da9-e95c-4a82-a933-558878f21aa9" height="650" width="300" />
+    </td>
+    <td align="center">
+      <img alt="Age signals on Android" src="https://github.com/user-attachments/assets/b764b840-e152-410e-b2a7-b757e6552b66" height="650" width="300" />
+    </td>
+  </tr>
+</table>
 
-## 📦 Installation
+## Install
 
 ```bash
 npm install react-native-play-age-range-declaration react-native-nitro-modules
 ```
 
-> [!NOTE]
->
-> - Apple's Declared Age Range API requires **iOS 26.2+** (tested on iOS 27.1); Google Play Age Signals requires **Android 15+** with the Play Store installed (both tested on real devices — see the demos below).
-> - Uses **`com.google.android.play:age-signals` 0.0.4**, which splits the old `userStatus` into `ageRangeSource` + `significantChangeStatus`. The library maps this back to the same `PlayAgeSignalsUserStatus` enum, so the JS API is unchanged.
-> - Amazon Appstore and Samsung Galaxy Store age signals respond when the app is installed from that store. Every store can also be **mocked from JS** for development — see [TESTING_ANDROID.md](TESTING_ANDROID.md).
+**iOS:** add the Declared Age Range capability in Xcode. It sets the `com.apple.developer.declared-age-range` entitlement. Adding the key by hand isn't enough, because Xcode drops it when your App ID lacks the capability. Without it, Apple's calls fail with `notAvailable` or don't answer. Build with Xcode 26.4 or later to use the iOS 26.4 calls below.
 
-## Demo
+**Android:** nothing to set up.
 
-<table>
-  <tr>
-    <th align="center">🍏 iOS Demo</th>
-    <th align="center">🤖 Android Demo</th>
-    <th align="center">🍏 iPhone Duo Demo</th>
-  </tr>
-  <tr>
-    <td align="center">
-    <img alt="iOS" src="https://github.com/user-attachments/assets/5ba78da9-e95c-4a82-a933-558878f21aa9"  height="650" width="300"/>
-    </td>
-    <td align="center">
-     <img alt="android" src="https://github.com/user-attachments/assets/b764b840-e152-410e-b2a7-b757e6552b66"  height="650" width="300"/>
-    </td>
-       <td align="center">
-    <img alt="iPhone Duo" src="https://github.com/user-attachments/assets/4889c638-28c7-495c-81fe-57895053fa9c"  height="650" width="400"/>
-    </td>
-  </tr>
-</table>
-
----
-
-## 🧠 Overview
-
-| Store                    | API Used                                                     | Purpose                                            |
-| ------------------------ | ------------------------------------------------------------ | -------------------------------------------------- |
-| **Google Play**          | Play Age Signals API (`com.google.android.play:age-signals`) | Detect user supervision / verified status          |
-| **Amazon Appstore**      | `GetUserAgeData` ContentProvider                             | Age range + parental-consent status                |
-| **Samsung Galaxy Store** | ASAA `getAgeSignalResult` ContentProvider                    | Detect user supervision / verified status          |
-| **Apple App Store**      | Declared Age Range API (`AgeRangeService.requestAgeRange`)   | Get user’s declared age range (e.g., 13–15, 16–17) |
-
-The store the app was installed from is detected natively (`detectStore()`), and `getIsConsideredOlderThan` routes to the matching API automatically.
-
----
-
-## Configuration
-
-**iOS**: Add the below entitlement to your project:
-
-`com.apple.developer.declared-age-range`
-
-**Android**: No extra configuration is needed — the library's manifest already declares the Samsung ASAA permission and the `<queries>` entries for the Amazon and Samsung ContentProviders. Each real API only responds when the app was installed from that store (Play Store, Amazon Appstore, or Galaxy Store).
-
-## Testing & Mocking
-
-Every store's API can be mocked from JS, so you can develop and test on any device or emulator — see [TESTING_ANDROID.md](TESTING_ANDROID.md).
-
----
-
-## ⚙️ Usage
-
-### Initialize the package
-
-> [!NOTE] > **iOS Only**: `setAgeRangeThresholds` is only required for iOS. Android does not require this initialization.
-
-Before using `getIsConsideredOlderThan` on iOS, or `getAppleDeclaredAgeRangeStatus` you must initialize the package by calling `setAgeRangeThresholds` with an array of age thresholds. This should include the different ages that gate content in your app
-
-```tsx
-import { setAgeRangeThresholds } from 'react-native-play-age-range-declaration';
-
-setAgeRangeThresholds([13, 15]);
-```
-
-**Requirements:**
-
-- First threshold is **required**
-- Values must be between **1 and 18** (inclusive)
-- Values must be in **ascending order**
-- Values must be **at least 2 years apart**
-
-**Examples:**
-
-```tsx
-setAgeRangeThresholds([13]); // Single threshold at 13
-setAgeRangeThresholds([13, 15]); // Two thresholds at 13 and 15
-setAgeRangeThresholds([13, 15, 17]); // Three thresholds at 13, 15, and 17
-```
-
-> [!WARNING] > **iOS Permission Re-prompt**: If you change the age thresholds after the user has already granted permission, iOS will re-prompt the user for permission. It's recommended to set the thresholds once at app startup and keep them consistent.
-
-<img alt="android" src="https://github.com/user-attachments/assets/9a455ef5-f31e-4055-a899-155e72dcb4af"  height="600" width="375"/>
-
-### Checking if the user is allowed to access age-gated content
-
-Use `getIsConsideredOlderThan` to check if a user is allowed to access age-gated content. This function works on both iOS and Android and returns `true` if the user is considered older than the specified age.
-
-```tsx
-import { getIsConsideredOlderThan } from 'react-native-play-age-range-declaration';
-
-// Check if user is older than 18
-const canAccessGatedContent = await getIsConsideredOlderThan(16);
-
-if (canAccessGatedContent) {
-  // Show 16+ content
-} else {
-  // Show age restriction message
-}
-```
-
-**Behavior:**
-
-- Detects the installing store natively and queries that store's age API (Google Play is used when the installer is unknown)
-- Returns `true` if the user is not in an applicable region where the store is legally required to provide age signals
-- Returns `true` if the user's age-range lower bound (verified, declared, or set by a parent) is at or above the specified age
-- Returns `true` if the store call failed — the check fails open so the app keeps working
-- Returns `false` in all other cases (age unknown in an applicable region, parental consent revoked, or age range below the threshold)
-
-**Example: Gating content based on age**
-
-```tsx
-const [isLoading, setIsLoading] = useState<boolean>(false);
-const [canAccessContent, setCanAccessContent] = useState<boolean>(false);
-
-const checkAgeRestriction = async () => {
-  const getIsConsideredOlderThan18 = await getIsConsideredOlderThan(18);
-  setCanAccessContent(getIsConsideredOlderThan18);
-};
-
-// In your component
-{
-  !isLoading && canAccessContent ? (
-    <AgeGatedContent />
-  ) : (
-    <AgeRestrictionMessage />
-  );
-}
-```
-
-### iOS: Checking eligibility before requesting the sheet
-
-Apple's Declared Age Range API is only available to eligible users (iOS 26.2+, applicable region, signed-in Apple Account, etc.). The library exposes eligibility as a **separate call** from the request itself, so you can decide what to do on ineligible devices without triggering any UI:
+## Check an age
 
 ```tsx
 import {
-  isEligibleForAppleAgeRange,
-  isEligibleForAppleAgeRangeInAppStore,
-  getAppleDeclaredAgeRangeStatus,
-} from 'react-native-play-age-range-declaration';
-
-// Pure pre-flight check — no UI, no side effects.
-// false on Android and on iOS < 26.2.
-const eligible = await isEligibleForAppleAgeRange();
-
-// Same, but also gates on the app being installed from the App Store —
-// matches the conditions getIsConsideredOlderThan uses internally.
-const eligibleInAppStore = await isEligibleForAppleAgeRangeInAppStore();
-
-if (eligible) {
-  const result = await getAppleDeclaredAgeRangeStatus();
-  // …use result
-}
-```
-
-**Why two functions?** `getAppleDeclaredAgeRangeStatus` does **not** pre-check eligibility — it always tries to present the sheet on iOS 26.2+. If the device is ineligible or on an older iOS, it resolves to `{ isEligible: false, ... }` rather than throwing. This lets callers who want to always prompt (e.g. re-request after settings change) bypass the gate, and callers who want the gate can call `isEligibleForAppleAgeRange()` first.
-
-`getIsConsideredOlderThan` is unaffected — it still uses the store gate internally.
-
-### Full Example
-
-The example below fetches the current store's status plus three age gates. For a complete demo with an Android store selector and every mock scenario, see [example/src/App.tsx](example/src/App.tsx).
-
-```tsx
-import { useState } from 'react';
-import {
-  Text,
-  View,
-  StyleSheet,
-  ActivityIndicator,
-  ScrollView,
-  Platform,
-  Pressable,
-} from 'react-native';
-
-import {
-  getGooglePlayAgeRangeStatus,
-  getAppleDeclaredAgeRangeStatus,
-  type AgeSignalsResult,
-  type DeclaredAgeRangeResult,
-  AgeSignalsUserStatusString,
   getIsConsideredOlderThan,
   setAgeRangeThresholds,
 } from 'react-native-play-age-range-declaration';
 
-setAgeRangeThresholds([13, 15]);
+// iOS needs to know your age limits before you ask. Call this once at startup.
+setAgeRangeThresholds([13, 16, 18]);
 
-export default function App() {
-  const [androidResult, setAndroidResult] = useState<AgeSignalsResult | null>(
-    null
-  );
-
-  const [appleResult, setAppleResult] = useState<DeclaredAgeRangeResult | null>(
-    null
-  );
-
-  const [isConsideredOlderThan18, setIsConsideredOlderThan18] = useState<
-    boolean | null
-  >(null);
-  const [isConsideredOlderThan15, setIsConsideredOlderThan15] = useState<
-    boolean | null
-  >(null);
-  const [isConsideredOlderThan13, setIsConsideredOlderThan13] = useState<
-    boolean | null
-  >(null);
-
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchStatus = async () => {
-    try {
-      setLoading(true);
-
-      setError(null);
-
-      if (Platform.OS === 'android') {
-        const data = await getGooglePlayAgeRangeStatus();
-
-        setAndroidResult(data);
-      } else {
-        const data = await getAppleDeclaredAgeRangeStatus();
-
-        setAppleResult(data);
-      }
-
-      setIsConsideredOlderThan18(await getIsConsideredOlderThan(18));
-      setIsConsideredOlderThan15(await getIsConsideredOlderThan(15));
-      setIsConsideredOlderThan13(await getIsConsideredOlderThan(13));
-    } catch (err: any) {
-      console.error('❌ Failed to fetch Age Signals:', err);
-      const msg =
-        err?.message ??
-        err?.nativeStackAndroid ??
-        'Unknown error retrieving Play Age Signals';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const title =
-    Platform.OS === 'ios'
-      ? 'Apple Declared Age Range Demo'
-      : 'Google Play Age Signals Demo';
-
-  return (
-    <View style={styles.container}>
-      <Text style={styles.header}>{title}</Text>
-
-      {loading ? (
-        <ActivityIndicator size="large" color="#007aff" />
-      ) : error ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorTitle}>Error</Text>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      ) : (
-        <ScrollView style={styles.resultBox}>
-          {Platform.OS === 'ios' ? (
-            <Text style={styles.resultText}>
-              Is Eligible: {appleResult ? String(appleResult?.isEligible) : ''}{' '}
-              {`\n`}
-              Status: {appleResult ? appleResult?.status : ''} {`\n`}
-              ParentControls: {appleResult
-                ? appleResult?.parentControls
-                : ''}{' '}
-              {`\n`}
-              Lower Bound: {appleResult ? appleResult?.lowerBound : ''} {`\n`}
-            </Text>
-          ) : (
-            <Text style={styles.resultText}>
-              User Status:{' '}
-              {androidResult && androidResult.userStatus != null
-                ? AgeSignalsUserStatusString[androidResult.userStatus]
-                : '(no signal)'}
-              {'\n'}
-              Most Recent Approval Date:{' '}
-              {androidResult?.mostRecentApprovalDate ?? '—'} {`\n`}
-              Age Lower: {androidResult?.ageLower ?? '—'} {`\n`}
-              Age Upper: {androidResult?.ageUpper ?? '—'} {`\n`}
-              Error: {androidResult?.error ?? '—'} {`\n`}
-            </Text>
-          )}
-
-          {isConsideredOlderThan18 ? (
-            <Text style={styles.resultText}>
-              This is only visible to users older than 18
-            </Text>
-          ) : (
-            <Text style={styles.resultText}>The user is younger than 18</Text>
-          )}
-          {isConsideredOlderThan15 ? (
-            <Text style={styles.resultText}>
-              This is only visible to users older than 15
-            </Text>
-          ) : (
-            <Text style={styles.resultText}>The user is younger than 15</Text>
-          )}
-          {isConsideredOlderThan13 ? (
-            <Text style={styles.resultText}>
-              This is only visible to users older than 13
-            </Text>
-          ) : (
-            <Text style={styles.resultText}>The user is younger than 13</Text>
-          )}
-        </ScrollView>
-      )}
-
-      <Pressable style={styles.button} onPress={fetchStatus}>
-        <Text style={styles.buttonTitle}>Check</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: '#f4f6f8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  header: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 20,
-  },
-  resultBox: {
-    maxHeight: 240,
-    width: '100%',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  resultText: {
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }),
-    fontSize: 13,
-    color: '#333',
-  },
-
-  button: {
-    backgroundColor: '#2fe5e5',
-    borderRadius: 10,
-    padding: 12,
-    width: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 20,
-  },
-
-  buttonTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: 'black',
-  },
-
-  errorBox: {
-    backgroundColor: '#ffe5e5',
-    borderRadius: 10,
-    padding: 12,
-    width: '100%',
-  },
-  errorTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#b00020',
-    marginBottom: 4,
-  },
-  errorText: {
-    color: '#b00020',
-    fontSize: 14,
-  },
-});
+const canSeeIt = await getIsConsideredOlderThan(16);
 ```
 
----
+This finds the store that installed the app, asks it, and compares the **lowest** age the user could be. Someone in the 13 to 15 range passes a check for 13 and fails one for 14.
 
-## 🏪 Per-store APIs & normalized results
+### Check several ages
 
-Each store has its own fetcher; all three Android fetchers resolve to the same **normalized `AgeSignalsResult`**, so one code path handles every store. The store's unmodified response is kept in `raw`:
+Each `getIsConsideredOlderThan` call asks the store again. To check more than one age, ask once and reuse the result:
 
-| Store                                | Fetcher                            |
-| ------------------------------------ | ---------------------------------- |
-| Google Play (and unknown installers) | `getGooglePlayAgeRangeStatus()`    |
-| Amazon Appstore                      | `getAmazonAgeRangeStatus()`        |
-| Samsung Galaxy Store                 | `getSamsungGalaxyAgeRangeStatus()` |
-| Apple App Store                      | `getAppleDeclaredAgeRangeStatus()` |
+```tsx
+import {
+  getGooglePlayAgeRangeStatus,
+  isOlderThan,
+} from 'react-native-play-age-range-declaration';
+
+const result = await getGooglePlayAgeRangeStatus();
+
+const showChat = isOlderThan(result, 13);
+const showBetting = isOlderThan(result, 18, { whenUnknown: 'block' });
+```
+
+### When there is no age
+
+| What happened                                                | Default     | With `whenUnknown: 'block'` |
+| ------------------------------------------------------------ | ----------- | --------------------------- |
+| No age law applies to the user                               | Allowed     | Blocked                     |
+| The user said no to Google's prompt                          | Allowed     | Blocked                     |
+| The store call failed                                        | Allowed     | Blocked                     |
+| Apple had no age, and no age law applies (or iOS is too old) | Allowed     | Blocked                     |
+| Apple had no age, and an age law applies                     | **Blocked** | Blocked                     |
+| The user declined Apple's sheet                              | **Blocked** | Blocked                     |
+| The law requires a verified age and there isn't one          | **Blocked** | Blocked                     |
+| A parent withdrew consent (Amazon)                           | **Blocked** | Blocked                     |
+
+The default keeps your app working for people the laws don't cover. Google Play now works worldwide, so a missing age can also mean the user said no. Use `'block'` for anything a minor must never see:
+
+```tsx
+await getIsConsideredOlderThan(18, { whenUnknown: 'block' });
+```
+
+`getIsConsideredOlderThan` rejects if you skip `setAgeRangeThresholds` on iOS, or if Apple calls the request invalid.
+
+### Thresholds on iOS
+
+Pass one to three ages from 1 to 18, in ascending order and at least 2 years apart. Android ignores them. On Google Play you set custom ranges in Play Console, and the default ranges are 0–12, 13–15, 16–17 and 18+.
+
+In some regions the law sets the ranges, and Apple uses those instead of yours.
+
+Keep the thresholds the same between launches. If you change them, iOS asks the user again:
+
+<img alt="iOS asking the user to share their age range again" src="https://github.com/user-attachments/assets/9a455ef5-f31e-4055-a899-155e72dcb4af" height="600" width="375" />
+
+## Read the full result
+
+| Store                               | Call                               |
+| ----------------------------------- | ---------------------------------- |
+| Google Play, and unknown installers | `getGooglePlayAgeRangeStatus()`    |
+| Amazon Appstore                     | `getAmazonAgeRangeStatus()`        |
+| Samsung Galaxy Store                | `getSamsungGalaxyAgeRangeStatus()` |
+| Apple App Store                     | `getAppleDeclaredAgeRangeStatus()` |
+
+`detectStore()` tells you which one applies. The three Android calls resolve to the same shape:
 
 ```ts
 interface AgeSignalsResult<Raw> {
   store: AppStore;
-  userStatus?: AgeSignalsUserStatus; // VERIFIED | DECLARED | SUPERVISED | SUPERVISED_APPROVAL_PENDING | SUPERVISED_APPROVAL_DENIED | CONSENT_NOT_GRANTED | UNKNOWN
-  ageLower?: number; // inclusive lower bound of the age range
-  ageUpper?: number; // inclusive upper bound; undefined for 18+ users
-  mostRecentApprovalDate?: string; // ISO 8601 (YYYY-MM-DD)
-  error?: string; // set when the store call failed
-  raw: Raw; // the untouched store API response
+  userStatus?: AgeSignalsUserStatus; // undefined when the store sent no age
+  ageLower?: number; // inclusive
+  ageUpper?: number; // inclusive, undefined for 18+
+  mostRecentApprovalDate?: string; // YYYY-MM-DD
+  error?: string; // set when the call failed
+  raw: Raw; // the store's own response
 }
 ```
 
-`userStatus === undefined` means the store returned no signal — the user is not in a region where an age-verification law applies (or, on Google Play, did not consent to share their age). `getIsConsideredOlderThan` treats both this and failed store calls as "older" so the app keeps working for users the laws don't cover.
+### Google Play
 
----
+`raw` has everything Google sends:
 
-## 🧪 Mocking store responses
+| Field                     | Values                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| `accessStatus`            | `SHARED`, `NOT_SHARED`, `VERIFICATION_REQUIRED`                                             |
+| `ageRangeSource`          | `TIER_A` to `TIER_D`, see below                                                             |
+| `significantChangeStatus` | `APPROVED`, `PENDING`, `DECLINED`                                                           |
+| `errorCode`               | [Google's error codes](https://developer.android.com/google/play/age-signals/handle-errors) |
+| `installId`               | Identifies a supervised install when a parent withdraws approval                            |
 
-Every store's flow can be tested on any device or emulator — see [TESTING_ANDROID.md](TESTING_ANDROID.md) for the full scenario tables:
+A higher tier is not always stronger proof of age, so check what each one means:
+
+| Source   | How Google knows the age                                | `userStatus` |
+| -------- | ------------------------------------------------------- | ------------ |
+| `TIER_A` | The user typed it in. Google may not have confirmed it. | `DECLARED`   |
+| `TIER_B` | A parent or guardian set it.                            | `SUPERVISED` |
+| `TIER_C` | A card, email, selfie, government ID or tax ID.         | `VERIFIED`   |
+| `TIER_D` | A government ID plus a selfie, or a digital ID.         | `VERIFIED`   |
+
+A pending or refused change replaces `userStatus` with `SUPERVISED_APPROVAL_PENDING` or `SUPERVISED_APPROVAL_DENIED`. Age checks don't look at this. Until a parent approves, keep the changed feature hidden yourself.
+
+When `accessStatus` is `VERIFICATION_REQUIRED`, ask the user to verify their age in the Play Store.
+
+Dismissing Google's prompt counts as `NOT_SHARED`. Google shows the prompt a few times, then stops asking for a while.
+
+To find out whether the law makes sharing mandatory for this user, without showing a prompt (this needs a newer Play Store than the other calls):
+
+```ts
+const isMandatory = await isGooglePlayAgeSharingMandatory();
+```
+
+### Apple
+
+```ts
+interface DeclaredAgeRangeResult {
+  isEligible: boolean;
+  status?: AppleAgeRangeDeclarationUserStatusValues; // 'selfDeclared', 'guardianDeclared', 'confirmed', 'declined'…
+  parentControls?: string;
+  lowerBound?: number; // undefined below your lowest threshold
+  upperBound?: number; // inclusive, undefined at or above your highest threshold
+  error?: string; // 'notAvailable', 'invalidAccount' or 'network'
+}
+```
+
+`getAppleDeclaredAgeRangeStatus()` always tries to show Apple's sheet. To check first, without any UI, call `isEligibleForAppleAgeRange()`. `isEligibleForAppleAgeRangeInAppStore()` does the same and also checks the installer.
+
+On iOS 26.4 and later, you can ask which rules apply to the user and show Apple's notice about a significant change in your app:
+
+```ts
+const features = await getAppleRequiredRegulatoryFeatures();
+
+if (features.includes('significantAppChangeRequiresAdultNotification')) {
+  await showAppleSignificantUpdateAcknowledgment(
+    'You can now message people outside your school.'
+  );
+}
+```
+
+Both calls reject where they aren't available. An empty array doesn't always mean no law applies, because new laws can arrive before Apple lists them. `isEligibleForAppleAgeRange()` covers those.
+
+Apple's eligibility calls sometimes hang, so this library gives up after 10 seconds and rejects.
+
+`significantAppChangeRequiresParentalConsent` means a parent has to agree first. That goes through Apple's PermissionKit, which this library doesn't wrap.
+
+## Test without a store
+
+Every Android store can be faked from JavaScript, on any device or emulator:
 
 ```ts
 setGooglePlayMockUser({
@@ -452,54 +206,43 @@ setGooglePlayMockUser({
   ageLower: 13,
   ageUpper: 15,
 });
-setAmazonMockScenario(4); // Amazon test scenario (1–11)
-setSamsungMockScenario(4); // Samsung test scenario (1–9)
+setAmazonMockScenario(4); // 1 to 11
+setSamsungMockScenario(4); // 1 to 9
 
-// Pass undefined to disable a mock and use the real API again.
+setGooglePlayMockUser(undefined); // back to the real store
 ```
 
-While a mock is active, `detectStore()` reports that store, so `getIsConsideredOlderThan` routes to it — only activate one store's mock at a time.
+Fake one store at a time. [TESTING_ANDROID.md](TESTING_ANDROID.md) lists every scenario and the manifest entries that Amazon and Samsung need. For Apple, use a real device with a [Sandbox Apple Account](https://developer.apple.com/documentation/storekit/testing-age-assurance-in-sandbox), which has test cases for each age range.
 
----
+To call the real Google Play API from a build you installed yourself, add your Google account as a license tester in Play Console. Without that, Play answers with error `-9`.
 
-## 🔍 Understanding eligibility
+In Apple's Sandbox, sign in only under Settings > Developer > Sandbox Apple Account, and relaunch the app after you change the test case.
 
-Apple's `DeclaredAgeRangeResult` reports applicability via an `isEligible` boolean:
+The [example app](example/src/App.tsx) has all of them in a list. Pick a test user, then drag the line to see which ages they pass.
 
-- **`true`**: The user is in a region where age verification is legally required.
-- **`false`**: The user is not in an applicable region; `getIsConsideredOlderThan` lets these users view age-gated content _(not verified by a lawyer)_.
+## What you may do with the age
 
-On Android, the equivalent signal is a normalized `AgeSignalsResult` whose `userStatus` is `undefined`.
+Google's [policy](https://support.google.com/googleplay/android-developer/answer/16585319) lets you use Play's signals only to meet legal duties, such as showing content that suits the user's age. Ads, analytics, profiling and sharing the data with others are not allowed.
 
----
+## Upgrading from 3.0.5
 
-## 🧩 Supported Platforms
+- **Self-declared ages no longer count as verified.** 3.0.5 read Google's tiers the wrong way round, so a self-declared 13-year-old could pass a check for 18.
+- **`VERIFICATION_REQUIRED` now blocks.** It used to pass as if no law applied.
+- **`VERIFIED` means 18, not any age.** A verified adult no longer passes a check for 21.
+- **Apple errors about the user or network now come back as a result** with `error` set, instead of rejecting.
+- The Amazon and Samsung mock scenarios work again.
 
-| Platform                      | Status                                                               |
-| ----------------------------- | -------------------------------------------------------------------- |
-| **Google Play (Android 15+)** | ✅ Supported (Age Signals SDK Beta)                                  |
-| **Amazon Appstore**           | ✅ Supported                                                         |
-| **Samsung Galaxy Store**      | ✅ Supported (Galaxy Store 4.6.03.1+)                                |
-| **iOS 26.2+ (App Store)**     | ✅ Supported (tested on 26.5)                                        |
-| **iOS Simulator**             | ⚠️ Real API not supported                                            |
-| **Emulators**                 | ⚠️ Real APIs not supported — use the [mock APIs](TESTING_ANDROID.md) |
+## Not covered
 
----
+- Telling Google Play about a significant change, or handling a withdrawn approval. You do both in Play Console.
+- Legal advice. The stores give you a signal, and what you must do with it depends on your app and where your users live.
 
-## 🤝 Contributing
+## Contributing
 
-Pull requests welcome!
+- [Development workflow](CONTRIBUTING.md#development-workflow)
+- [Sending a pull request](CONTRIBUTING.md#sending-a-pull-request)
+- [Code of conduct](CODE_OF_CONDUCT.md)
 
-- [Development Workflow](CONTRIBUTING.md#development-workflow)
-- [Sending a PR](CONTRIBUTING.md#sending-a-pull-request)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
+## License
 
----
-
-## 🪪 License
-
-MIT © [**Gautham Vijayan**](https://gauthamvijay.com)
-
----
-
-Made with ❤️ and [**Nitro Modules**](https://nitro.margelo.com)
+MIT © [Gautham Vijayan](https://gauthamvijay.com)

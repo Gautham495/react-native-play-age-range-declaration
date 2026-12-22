@@ -1,4 +1,4 @@
-// https://developer.amazon.com/docs/app-submission/user-age-verification.html
+// https://developer.amazon.com/docs/app-submission/user-age-information.html
 
 export enum AmazonGetUserAgeDataResponseStatus {
   // The API successfully returned the user information.

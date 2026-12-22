@@ -71,7 +71,8 @@ object SamsungGetAgeSignalsProvider : StoreAgeSignalsProvider {
     if (mockScenario != null) {
       // Route to the app-local SamsungTestContentProvider (see that class for scenarios).
       callUri = Uri.parse("content://${context.packageName}.samsung_test_provider/$QUERY_SETTINGS")
-      callArg = mockScenario.toString()
+      // JS numbers arrive as Double; the provider parses an Int ("4", not "4.0").
+      callArg = mockScenario.toInt().toString()
     } else {
       // ASAA only serves age signals when Samsung's regulatory-compliance flag
       // is enabled for this device.

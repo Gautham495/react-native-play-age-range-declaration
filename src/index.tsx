@@ -21,12 +21,19 @@ import {
   AmazonGetUserAgeDataUserStatus,
   AmazonGetUserAgeDataUserStatusString,
 } from './providers/AmazonGetUserAgeData';
-import type { DeclaredAgeRangeResult } from './providers/AppleDeclaredAgeRange';
+import type {
+  AppleAgeRangeDeclarationUserStatusValues,
+  AppleRegulatoryFeature,
+  DeclaredAgeRangeResult,
+} from './providers/AppleDeclaredAgeRange';
 import {
   type PlayAgeSignalsResult,
   type PlayAgeSignalsMockConfig,
+  PlayAgeRangeSource,
+  PlayAgeSignalsAccessStatus,
   PlayAgeSignalsUserStatus,
   PlayAgeSignalsUserStatusString,
+  PlaySignificantChangeStatus,
 } from './providers/GooglePlayAgeSignals';
 import {
   type SamsungGetAgeSignalsResult,
@@ -37,8 +44,10 @@ import {
 import { ageRangeThresholdManager } from './AgeRangeThresholdManager';
 
 import {
+  type AgeCheckOptions,
   getIsConsideredOlderThaniOS,
   getIsConsideredOlderThanAgeSignals,
+  isOlderThan,
 } from './isConsideredOlderThan';
 
 const PlayAgeRangeDeclarationHybridObject =
@@ -55,7 +64,8 @@ export const detectStore = (): AppStore =>
  * Range API (iOS 26.2+, applicable region, Apple Account signed in, etc.).
  * Always false on Android.
  *
- * This is a pre-flight check — calling it does NOT present any UI.
+ * This is a pre-flight check — calling it does NOT present any UI. It rejects
+ * if Apple can't answer, or doesn't within 10 seconds.
  * getAppleDeclaredAgeRangeStatus does not run this internally, so if you
  * want to skip the request on ineligible devices, gate on this first.
  */
@@ -80,7 +90,8 @@ export async function isEligibleForAppleAgeRangeInAppStore(): Promise<boolean> {
  * Presents Apple's Declared Age Range sheet. Does NOT pre-check eligibility
  * — call isEligibleForAppleAgeRange() first if you want that gate. On
  * ineligible devices (iOS < 26.2, wrong region, no Apple Account) this
- * resolves to { isEligible: false, ... } rather than throwing.
+ * resolves to { isEligible: false, ... } rather than throwing. It rejects when
+ * Apple calls the request itself invalid.
  */
 export async function getAppleDeclaredAgeRangeStatus(): Promise<DeclaredAgeRangeResult> {
   const thresholds = ageRangeThresholdManager.getThresholds();
@@ -92,6 +103,33 @@ export async function getAppleDeclaredAgeRangeStatus(): Promise<DeclaredAgeRange
   );
 }
 
+/**
+ * iOS 26.4+. The rules that apply to this person, without showing any UI.
+ * Rejects on Android, on older iOS versions and when Apple can't answer.
+ */
+export const getAppleRequiredRegulatoryFeatures = (): Promise<
+  AppleRegulatoryFeature[]
+> => PlayAgeRangeDeclarationHybridObject.getRequiredRegulatoryFeatures();
+
+/**
+ * iOS 26.4+. Shows Apple's sheet about a significant change in your app. Call
+ * it when getAppleRequiredRegulatoryFeatures() includes
+ * 'significantAppChangeRequiresAdultNotification'.
+ */
+export const showAppleSignificantUpdateAcknowledgment = (
+  updateDescription: string
+): Promise<void> =>
+  PlayAgeRangeDeclarationHybridObject.showSignificantUpdateAcknowledgment(
+    updateDescription
+  );
+
+/**
+ * Google Play. Whether the law where this user lives makes age sharing
+ * mandatory. Shows no UI. Rejects on iOS and when Play can't answer.
+ */
+export const isGooglePlayAgeSharingMandatory = (): Promise<boolean> =>
+  PlayAgeRangeDeclarationHybridObject.isGooglePlayAgeSharingMandatory();
+
 export async function getGooglePlayAgeRangeStatus(): Promise<
   AgeSignalsResult<PlayAgeSignalsResult>
 > {
@@ -101,7 +139,7 @@ export async function getGooglePlayAgeRangeStatus(): Promise<
 }
 
 // Amazon advises at most two retries for INTERNAL_TRANSIENT_ERROR:
-// https://developer.amazon.com/docs/app-submission/user-age-verification.html
+// https://developer.amazon.com/docs/app-submission/user-age-information.html
 const AMAZON_MAX_TRANSIENT_RETRIES = 2;
 
 export async function getAmazonAgeRangeStatus(): Promise<
@@ -164,28 +202,35 @@ const ageSignalsFetchersByStore: Partial<
   [AppStore.UNKNOWN]: getGooglePlayAgeRangeStatus,
 };
 
+/**
+ * Asks the store for the user's age and checks it against `age`. To check
+ * several ages, call the store once and pass its result to isOlderThan().
+ */
 export const getIsConsideredOlderThan = async (
-  age: number
+  age: number,
+  options?: AgeCheckOptions
 ): Promise<boolean> => {
   const appStore = detectStore();
 
   if (Platform.OS === 'ios') {
     if (appStore === AppStore.APPLE_APPSTORE) {
       const ageData = await getAppleDeclaredAgeRangeStatus();
-      return getIsConsideredOlderThaniOS(ageData, age);
+      return getIsConsideredOlderThaniOS(ageData, age, options);
     }
-    // No usable age API — default to older.
-    return true;
+    return options?.whenUnknown !== 'block';
   }
 
   const fetchAgeSignals =
     ageSignalsFetchersByStore[appStore] ?? getGooglePlayAgeRangeStatus;
   const ageData = await fetchAgeSignals();
-  return getIsConsideredOlderThanAgeSignals(ageData, age);
+  return getIsConsideredOlderThanAgeSignals(ageData, age, options);
 };
 
 export type {
+  AgeCheckOptions,
   AgeSignalsResult,
+  AppleAgeRangeDeclarationUserStatusValues,
+  AppleRegulatoryFeature,
   PlayAgeSignalsMockConfig,
   DeclaredAgeRangeResult,
   PlayAgeSignalsResult,
@@ -194,6 +239,10 @@ export type {
 };
 
 export {
+  isOlderThan,
+  PlayAgeRangeSource,
+  PlayAgeSignalsAccessStatus,
+  PlaySignificantChangeStatus,
   AppStore,
   AppStoreString,
   AgeSignalsUserStatus,

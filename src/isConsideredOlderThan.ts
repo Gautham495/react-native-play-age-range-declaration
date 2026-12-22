@@ -1,59 +1,73 @@
 import { AgeSignalsUserStatus, type AgeSignalsResult } from './AgeSignals';
 import type { DeclaredAgeRangeResult } from './providers/AppleDeclaredAgeRange';
 
-/**
- * Whether a normalized Android age-signals result should be treated as
- * "older than `age`".
- *
- * Deliberately fails open: when the store call failed, or the user is not in
- * a region where an age-verification law applies, the user is considered
- * older so the app keeps working for the majority of users the laws don't
- * cover.
- */
+export interface AgeCheckOptions {
+  /**
+   * What to answer when the store gave no age: the user chose not to share it
+   * on Google Play, no law applies to them, or the call failed.
+   *
+   * Defaults to 'allow', so the app keeps working for people the laws don't
+   * cover. Use 'block' for content that must never reach a minor.
+   */
+  whenUnknown?: 'allow' | 'block';
+}
+
 const getIsConsideredOlderThanAgeSignals = (
   ageData: AgeSignalsResult<unknown>,
-  age: number
+  age: number,
+  { whenUnknown = 'allow' }: AgeCheckOptions = {}
 ): boolean => {
-  // The store call failed — fail open rather than lock the user out.
-  if (ageData.error != null) return true;
-
-  // No signal: the user is not in a region where an age-verification law
-  // applies (or, on Google Play, did not consent to share their age).
-  if (ageData.userStatus == null) return true;
+  if (ageData.error != null || ageData.userStatus == null) {
+    return whenUnknown === 'allow';
+  }
 
   switch (ageData.userStatus) {
-    // The store verified the user is 18+.
-    case AgeSignalsUserStatus.VERIFIED:
-      return true;
+    // The law applies here, and there is no usable age or consent.
+    case AgeSignalsUserStatus.CONSENT_NOT_GRANTED:
+    case AgeSignalsUserStatus.UNKNOWN:
+      return false;
 
-    // An age range is known (declared by the user or set by a parent) — gate
-    // on its lower bound.
+    // Stores only call someone VERIFIED at 18+, and may leave out the age.
+    case AgeSignalsUserStatus.VERIFIED:
+      return (ageData.ageLower ?? 18) >= age;
+
     // TODO: For SUPERVISED_APPROVAL_PENDING / DENIED we should also check
     // mostRecentApprovalDate; we do not yet support notification of a
     // significant change that would require the user to be re-verified.
-    case AgeSignalsUserStatus.DECLARED:
-    case AgeSignalsUserStatus.SUPERVISED:
-    case AgeSignalsUserStatus.SUPERVISED_APPROVAL_PENDING:
-    case AgeSignalsUserStatus.SUPERVISED_APPROVAL_DENIED:
-      return ageData.ageLower != null && ageData.ageLower >= age;
-
-    // Consent was revoked/denied, or the user is in an applicable region but
-    // their age could not be determined — treat as not older.
-    case AgeSignalsUserStatus.CONSENT_NOT_GRANTED:
-    case AgeSignalsUserStatus.UNKNOWN:
     default:
-      return false;
+      return ageData.ageLower != null && ageData.ageLower >= age;
   }
 };
 
 const getIsConsideredOlderThaniOS = (
   ageData: DeclaredAgeRangeResult,
-  age: number
+  age: number,
+  { whenUnknown = 'allow' }: AgeCheckOptions = {}
 ): boolean => {
-  // The user is not in an applicable region — consider them older than the age.
-  if (!ageData.isEligible) return true;
+  if (ageData.error === 'network' || !ageData.isEligible) {
+    return whenUnknown === 'allow';
+  }
 
+  // lowerBound is empty when they are under the lowest threshold, when they
+  // declined, and when Apple had no age for someone an age law covers.
   return ageData.lowerBound != null && ageData.lowerBound >= age;
 };
 
-export { getIsConsideredOlderThaniOS, getIsConsideredOlderThanAgeSignals };
+/**
+ * Checks a result you already have against an age. Use this to test several
+ * ages after one store call, instead of calling the store once per age.
+ */
+const isOlderThan = (
+  result: AgeSignalsResult<unknown> | DeclaredAgeRangeResult,
+  age: number,
+  options?: AgeCheckOptions
+): boolean =>
+  'store' in result
+    ? getIsConsideredOlderThanAgeSignals(result, age, options)
+    : getIsConsideredOlderThaniOS(result, age, options);
+
+export {
+  getIsConsideredOlderThaniOS,
+  getIsConsideredOlderThanAgeSignals,
+  isOlderThan,
+};

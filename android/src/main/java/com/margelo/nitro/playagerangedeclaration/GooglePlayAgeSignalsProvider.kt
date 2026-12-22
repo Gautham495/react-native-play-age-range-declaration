@@ -10,23 +10,18 @@ import com.google.android.play.agesignals.AgeSignalsManager
 import com.google.android.play.agesignals.AgeSignalsManagerFactory
 import com.google.android.play.agesignals.AgeSignalsRequest
 import com.google.android.play.agesignals.AgeSignalsResult
+import com.google.android.play.agesignals.ApplicableAgeFeaturesRequest
 import com.google.android.play.agesignals.model.AgeRangeSource
 import com.google.android.play.agesignals.model.AgeSignalsStatus
+import com.google.android.play.agesignals.model.ApplicableAgeFeature
 import com.google.android.play.agesignals.model.SignificantChangeStatus
-import com.google.android.play.agesignals.testing.FakeAgeSignalsManager
 import com.margelo.nitro.NitroModules
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Locale
-import kotlin.coroutines.resume
 
-// https://developer.android.com/google/play/age-signals/use-age-signals-api
-// Uses age-signals 0.0.4 API:
-//   - Two-step flow: requestAgeSignalsAccess() then checkAgeSignals() if SHARED
-//   - userStatus() replaced by ageRangeSource() + significantChangeStatus()
-//   - mostRecentApprovalDate() renamed to significantChangeApprovalDate()
-// The JS-facing PlayAgeSignalsUserStatus keeps the old shape; we derive it
-// from the new split fields.
+// https://developer.android.com/google/play/age-signals/request-age-signals
+// Two steps: requestAgeSignalsAccess(), then checkAgeSignals() if SHARED.
 object GooglePlayAgeSignalsProvider : StoreAgeSignalsProvider {
   private const val TAG = "PlayAgeRangeDeclaration"
   private const val PLAYSTORE = "com.android.vending"
@@ -34,129 +29,128 @@ object GooglePlayAgeSignalsProvider : StoreAgeSignalsProvider {
   override val store = AppStore.GOOGLE_PLAY
 
   override fun isAvailable(context: Context): Boolean {
-    if (PlayAgeRangeDeclaration.googlePlayMockUser != null) return true
+    if (PlayAgeRangeDeclaration.googlePlayMock != null) return true
     return getInstallerPackageName(context) == PLAYSTORE
   }
 
-  private fun getManager(context: Context): AgeSignalsManager {
-    return PlayAgeRangeDeclaration.googlePlayMockUser?.let {
-      FakeAgeSignalsManager().apply { setNextAgeSignalsResult(it) }
-    } ?: AgeSignalsManagerFactory.create(context)
+  suspend fun isAgeSharingMandatory(context: Context): Boolean {
+    val request = ApplicableAgeFeaturesRequest.builder().build()
+    val result = getManager(context).getApplicableAgeFeatures(request).await()
+    return result.features().contains(ApplicableAgeFeature.MANDATORY_SHARING)
   }
-
-  private fun emptyResult(error: String? = null) = PlayAgeSignalsResult(
-    installId = null,
-    userStatus = null,
-    ageLower = null,
-    ageUpper = null,
-    error = error,
-    mostRecentApprovalDate = null,
-  )
-
-  // Derive legacy JS-facing userStatus from the new 0.0.4 split fields.
-  //   - PENDING/DECLINED significant change → SUPERVISED_APPROVAL_*
-  //   - Any age range present → SUPERVISED
-  //   - TIER_A → VERIFIED (Google's strongest verification)
-  //   - TIER_C → DECLARED (self-declared)
-  //   - Otherwise → UNKNOWN
-  private fun deriveUserStatus(
-    ageRangeSource: Int?,
-    significantChangeStatus: Int?,
-    ageLower: Int?
-  ): PlayAgeSignalsUserStatus {
-    return when {
-      significantChangeStatus == SignificantChangeStatus.PENDING ->
-        PlayAgeSignalsUserStatus.SUPERVISED_APPROVAL_PENDING
-      significantChangeStatus == SignificantChangeStatus.DECLINED ->
-        PlayAgeSignalsUserStatus.SUPERVISED_APPROVAL_DENIED
-      ageRangeSource == AgeRangeSource.TIER_A ->
-        PlayAgeSignalsUserStatus.VERIFIED
-      ageRangeSource == AgeRangeSource.TIER_C ->
-        PlayAgeSignalsUserStatus.DECLARED
-      ageLower != null ->
-        PlayAgeSignalsUserStatus.SUPERVISED
-      else ->
-        PlayAgeSignalsUserStatus.UNKNOWN
-    }
-  }
-
-  private fun mapToResult(r: AgeSignalsResult): PlayAgeSignalsResult {
-    val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    val approvalDate = r.significantChangeApprovalDate()?.let { isoDateFormat.format(it) }
-    val ageLowerInt = r.ageLower()
-    val userStatus = deriveUserStatus(
-      ageRangeSource = r.ageRangeSource(),
-      significantChangeStatus = r.significantChangeStatus(),
-      ageLower = ageLowerInt
-    )
-    return PlayAgeSignalsResult(
-      installId = r.installId(),
-      ageLower = ageLowerInt?.toDouble(),
-      ageUpper = r.ageUpper()?.toDouble(),
-      mostRecentApprovalDate = approvalDate,
-      userStatus = userStatus,
-      error = null,
-    )
-  }
-
-  private val currentActivity: Activity?
-    get() = (NitroModules.applicationContext as? ReactApplicationContext)?.currentActivity
 
   suspend fun getAgeSignals(context: Context): PlayAgeSignalsResult {
     return try {
-      val manager = getManager(context)
-
-      // Mock path: skip the access step and go straight to checkAgeSignals,
-      // since FakeAgeSignalsManager returns whatever we seeded.
-      if (PlayAgeRangeDeclaration.googlePlayMockUser != null) {
-        return checkSignals(manager)
-      }
-
-      // Real path: two-step flow.
       val activity = currentActivity
         ?: return emptyResult(error = "AGE_SIGNALS_NO_ACTIVITY: No current Activity available")
+      val manager = getManager(context)
 
-      val accessResult = suspendCancellableCoroutine<com.google.android.play.agesignals.AgeSignalsAccessResult?> { cont ->
-        val accessRequest = AgeSignalsAccessRequest.builder()
-          .setActivity(activity)
-          .build()
-        manager.requestAgeSignalsAccess(accessRequest)
-          .addOnSuccessListener { r -> cont.resume(r) }
-          .addOnFailureListener { e ->
-            Log.e(TAG, "requestAgeSignalsAccess failed", e)
-            cont.resume(null)
-          }
+      val accessRequest = AgeSignalsAccessRequest.builder().setActivity(activity).build()
+      val accessStatus = try {
+        mapAccessStatus(manager.requestAgeSignalsAccess(accessRequest).await().ageSignalsStatus())
+      } catch (e: TaskCanceledException) {
+        PlayAgeSignalsAccessStatus.NOT_SHARED
       }
 
-      if (accessResult == null) {
-        return emptyResult(error = "AGE_SIGNALS_ACCESS_ERROR: Failed to request age signals access")
+      when (accessStatus) {
+        PlayAgeSignalsAccessStatus.SHARED ->
+          mapToResult(manager.checkAgeSignals(AgeSignalsRequest.builder().build()).await())
+        // Only returned where the law makes an age mandatory, so this user must
+        // not look like someone the law doesn't cover.
+        PlayAgeSignalsAccessStatus.VERIFICATION_REQUIRED ->
+          emptyResult(accessStatus = accessStatus, userStatus = PlayAgeSignalsUserStatus.UNKNOWN)
+        PlayAgeSignalsAccessStatus.NOT_SHARED, null ->
+          emptyResult(accessStatus = accessStatus)
       }
-
-      val status = accessResult.ageSignalsStatus()
-      if (status != AgeSignalsStatus.SHARED) {
-        // NOT_SHARED / VERIFICATION_REQUIRED / UNSPECIFIED — not eligible.
-        return emptyResult()
-      }
-
-      checkSignals(manager)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: AgeSignalsException) {
+      Log.e(TAG, "Play Age Signals failed with code ${e.errorCode}", e)
+      emptyResult(error = "[${e.errorCode}] ${e.message}", errorCode = e.errorCode)
     } catch (e: Exception) {
-      Log.e(TAG, "Age Signals initialization error", e)
+      Log.e(TAG, "Play Age Signals failed", e)
       emptyResult(error = "AGE_SIGNALS_INIT_ERROR: ${e.message}")
     }
   }
 
-  private suspend fun checkSignals(manager: AgeSignalsManager): PlayAgeSignalsResult {
-    return suspendCancellableCoroutine { cont ->
-      val request = AgeSignalsRequest.builder().build()
-      manager.checkAgeSignals(request)
-        .addOnSuccessListener { r ->
-          cont.resume(mapToResult(r))
-        }
-        .addOnFailureListener { e ->
-          val code = (e as? AgeSignalsException)?.errorCode
-          val msg = e.message ?: "Unknown error"
-          cont.resume(emptyResult(error = if (code != null) "[$code] $msg" else msg))
-        }
-    }
+  private fun getManager(context: Context): AgeSignalsManager =
+    PlayAgeRangeDeclaration.googlePlayMock?.createManager()
+      ?: AgeSignalsManagerFactory.create(context)
+
+  private val currentActivity: Activity?
+    get() = (NitroModules.applicationContext as? ReactApplicationContext)?.currentActivity
+
+  private fun mapToResult(r: AgeSignalsResult): PlayAgeSignalsResult {
+    val ageRangeSource = mapAgeRangeSource(r.ageRangeSource())
+    val significantChangeStatus = mapSignificantChangeStatus(r.significantChangeStatus())
+    val approvalDate = r.significantChangeApprovalDate()
+      ?.let { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(it) }
+
+    return PlayAgeSignalsResult(
+      installId = r.installId(),
+      userStatus = deriveUserStatus(ageRangeSource, significantChangeStatus),
+      error = null,
+      ageLower = r.ageLower()?.toDouble(),
+      ageUpper = r.ageUpper()?.toDouble(),
+      mostRecentApprovalDate = approvalDate,
+      accessStatus = PlayAgeSignalsAccessStatus.SHARED,
+      ageRangeSource = ageRangeSource,
+      significantChangeStatus = significantChangeStatus,
+      errorCode = null,
+    )
+  }
+
+  private fun emptyResult(
+    accessStatus: PlayAgeSignalsAccessStatus? = null,
+    userStatus: PlayAgeSignalsUserStatus? = null,
+    error: String? = null,
+    errorCode: Int? = null,
+  ) = PlayAgeSignalsResult(
+    installId = null,
+    userStatus = userStatus,
+    error = error,
+    ageLower = null,
+    ageUpper = null,
+    mostRecentApprovalDate = null,
+    accessStatus = accessStatus,
+    ageRangeSource = null,
+    significantChangeStatus = null,
+    errorCode = errorCode?.toDouble(),
+  )
+
+  // Google dropped userStatus in 0.0.4. This rebuilds it from the new fields.
+  private fun deriveUserStatus(
+    source: PlayAgeRangeSource?,
+    change: PlaySignificantChangeStatus?,
+  ): PlayAgeSignalsUserStatus = when {
+    change == PlaySignificantChangeStatus.PENDING -> PlayAgeSignalsUserStatus.SUPERVISED_APPROVAL_PENDING
+    change == PlaySignificantChangeStatus.DECLINED -> PlayAgeSignalsUserStatus.SUPERVISED_APPROVAL_DENIED
+    source == PlayAgeRangeSource.TIER_A -> PlayAgeSignalsUserStatus.DECLARED
+    source == PlayAgeRangeSource.TIER_B -> PlayAgeSignalsUserStatus.SUPERVISED
+    source == PlayAgeRangeSource.TIER_C -> PlayAgeSignalsUserStatus.VERIFIED
+    source == PlayAgeRangeSource.TIER_D -> PlayAgeSignalsUserStatus.VERIFIED
+    else -> PlayAgeSignalsUserStatus.UNKNOWN
+  }
+
+  private fun mapAccessStatus(status: Int?): PlayAgeSignalsAccessStatus? = when (status) {
+    AgeSignalsStatus.SHARED -> PlayAgeSignalsAccessStatus.SHARED
+    AgeSignalsStatus.NOT_SHARED -> PlayAgeSignalsAccessStatus.NOT_SHARED
+    AgeSignalsStatus.VERIFICATION_REQUIRED -> PlayAgeSignalsAccessStatus.VERIFICATION_REQUIRED
+    else -> null
+  }
+
+  private fun mapAgeRangeSource(source: Int?): PlayAgeRangeSource? = when (source) {
+    AgeRangeSource.TIER_A -> PlayAgeRangeSource.TIER_A
+    AgeRangeSource.TIER_B -> PlayAgeRangeSource.TIER_B
+    AgeRangeSource.TIER_C -> PlayAgeRangeSource.TIER_C
+    AgeRangeSource.TIER_D -> PlayAgeRangeSource.TIER_D
+    else -> null
+  }
+
+  private fun mapSignificantChangeStatus(status: Int?): PlaySignificantChangeStatus? = when (status) {
+    SignificantChangeStatus.APPROVED -> PlaySignificantChangeStatus.APPROVED
+    SignificantChangeStatus.PENDING -> PlaySignificantChangeStatus.PENDING
+    SignificantChangeStatus.DECLINED -> PlaySignificantChangeStatus.DECLINED
+    else -> null
   }
 }
