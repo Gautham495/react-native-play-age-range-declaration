@@ -11,7 +11,7 @@ A **React Native Nitro Module** providing a unified API for **age-appropriate ex
 - 🟢 **Google Play Age Signals API** (Android)
 - 🟠 **Amazon Appstore GetUserAgeData API** (Android)
 - 🟣 **Samsung Galaxy Store Age Signals API** (Android)
-- 🔵 **Apple Declared Age Range API** (iOS 26.2+; tested on 26.5)
+- 🔵 **Apple Declared Age Range API** (iOS 26.2+; tested on 27.1)
 
 ---
 
@@ -29,7 +29,7 @@ npm install react-native-play-age-range-declaration react-native-nitro-modules
 
 > [!NOTE]
 >
-> - Apple's Declared Age Range API requires **iOS 26.2+** (tested on iOS 26.5); Google Play Age Signals requires **Android 15+** with the Play Store installed (both tested on real devices — see the demos below).
+> - Apple's Declared Age Range API requires **iOS 26.2+** (tested on iOS 27.1); Google Play Age Signals requires **Android 15+** with the Play Store installed (both tested on real devices — see the demos below).
 > - Uses **`com.google.android.play:age-signals` 0.0.4**, which splits the old `userStatus` into `ageRangeSource` + `significantChangeStatus`. The library maps this back to the same `PlayAgeSignalsUserStatus` enum, so the JS API is unchanged.
 > - Amazon Appstore and Samsung Galaxy Store age signals respond when the app is installed from that store. Every store can also be **mocked from JS** for development — see [TESTING_ANDROID.md](TESTING_ANDROID.md).
 
@@ -39,13 +39,17 @@ npm install react-native-play-age-range-declaration react-native-nitro-modules
   <tr>
     <th align="center">🍏 iOS Demo</th>
     <th align="center">🤖 Android Demo</th>
+    <th align="center">🍏 iPhone Duo Demo</th>
   </tr>
   <tr>
     <td align="center">
-    <img alt="android" src="https://github.com/user-attachments/assets/5ba78da9-e95c-4a82-a933-558878f21aa9"  height="650" width="300"/>
+    <img alt="iOS" src="https://github.com/user-attachments/assets/5ba78da9-e95c-4a82-a933-558878f21aa9"  height="650" width="300"/>
     </td>
     <td align="center">
      <img alt="android" src="https://github.com/user-attachments/assets/b764b840-e152-410e-b2a7-b757e6552b66"  height="650" width="300"/>
+    </td>
+       <td align="center">
+    <img alt="iPhone Duo" src="https://github.com/user-attachments/assets/4889c638-28c7-495c-81fe-57895053fa9c"  height="650" width="400"/>
     </td>
   </tr>
 </table>
